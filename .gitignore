@@ -1,0 +1,11 @@
+venv/
+__pycache__/
+*.pyc
+
+outputs/
+datasets/
+
+checkpoints/
+
+.env
+.DS_Store

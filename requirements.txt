@@ -1,0 +1,26 @@
+# Core ML
+torch>=2.2.0
+transformers>=4.41.0
+datasets>=2.19.0
+peft>=0.11.0
+accelerate>=0.30.0
+evaluate>=0.4.2
+seqeval>=1.2.2
+
+# OCR / CV
+easyocr>=1.7.1
+opencv-python-headless>=4.9.0
+albumentations>=1.4.0
+Pillow>=10.3.0
+
+# Experiment tracking
+wandb>=0.17.0
+
+# Serving
+fastapi>=0.111.0
+uvicorn[standard]>=0.29.0
+python-multipart>=0.0.9
+
+# Utilities
+numpy>=1.26.0
+pandas>=2.2.0

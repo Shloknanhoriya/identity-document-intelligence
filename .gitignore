@@ -11,3 +11,41 @@ checkpoints/
 .DS_Store
 scan_upright.tar
 templates.tar
+# Virtual environments
+venv/
+.venv/
+env/
+
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+.pytest_cache/
+.mypy_cache/
+.ipynb_checkpoints/
+
+# Environment
+.env
+.env.*
+
+# macOS
+.DS_Store
+
+# ML/Data
+datasets/
+checkpoints/
+outputs/
+
+# Model files
+*.pt
+*.pth
+*.ckpt
+*.onnx
+
+# Archives
+*.tar
+*.zip
+
+# IDE
+.vscode/
+.idea/

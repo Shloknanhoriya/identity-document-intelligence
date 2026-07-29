@@ -1,4 +1,5 @@
 from io import BytesIO
+import time
 
 from fastapi import FastAPI, File, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
@@ -15,7 +16,7 @@ app = FastAPI(
 # Allow frontend requests
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],  # Change to your frontend URL in production
+    allow_origins=["*"],  # Change this in production
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -24,9 +25,7 @@ app.add_middleware(
 CHECKPOINT_DIR = "checkpoints/layoutlmv3-funsd"
 
 print("Loading LayoutLMv3 model...")
-
 model, processor, device = load_model(CHECKPOINT_DIR)
-
 print("Model loaded successfully!")
 
 
@@ -51,12 +50,23 @@ async def predict_document(file: UploadFile = File(...)):
     try:
         image = Image.open(BytesIO(await file.read())).convert("RGB")
 
+        start_time = time.perf_counter()
+
         result = predict(
             model=model,
             processor=processor,
             device=device,
             image=image,
         )
+
+        processing_time = round(time.perf_counter() - start_time, 3)
+
+        # Ensure result is a dictionary
+        if not isinstance(result, dict):
+            result = {"result": result}
+
+        # Add processing time
+        result["processing_time"] = processing_time
 
         return result
 

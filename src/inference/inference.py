@@ -55,6 +55,19 @@ def load_model(
     return model, processor, device
 
 
+def filter_ocr_results(ocr_results: list, min_confidence: float = 0.55) -> list:
+    """
+    Drop low-confidence OCR detections before they're fed to LayoutLMv3.
+    Garbage tokens (logo fragments, noise) don't just produce bad text —
+    they also occupy a layout position that pollutes the model's spatial
+    attention over real fields. Better to drop them than pass them through.
+
+    `ocr_results` is EasyOCR's native output: a list of
+    (polygon, text, confidence) tuples — NOT dicts. Filter accordingly.
+    """
+    return [r for r in ocr_results if r[2] >= min_confidence]
+
+
 def _run_ocr(image: Image.Image) -> Tuple[List[str], List[List[int]]]:
     """Run EasyOCR on a PIL image and return words with pixel-space boxes.
 
@@ -71,6 +84,7 @@ def _run_ocr(image: Image.Image) -> Tuple[List[str], List[List[int]]]:
     """
     image_np = np.array(image)
     ocr_results = _OCR_READER.readtext(image_np)
+    ocr_results = filter_ocr_results(ocr_results)  # drop low-confidence noise before parsing
 
     words: List[str] = []
     boxes: List[List[int]] = []

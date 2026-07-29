@@ -9,3 +9,5 @@ checkpoints/
 
 .env
 .DS_Store
+scan_upright.tar
+templates.tar

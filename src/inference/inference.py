@@ -24,6 +24,12 @@ from src.inference.postprocess import (
     deduplicate_entities,
     entities_to_json,
 )
+from src.inference.key_value import extract_key_values
+from src.inference.fusion import fuse_entities
+from src.inference.validation import validate_entities
+from src.inference.date_reconstruction import reconstruct_dates
+from src.inference.date_assignment import assign_date_fields
+from src.inference.normalization import normalize_entities
 
 # EasyOCR's Reader loads detection + recognition models on construction,
 # which is expensive — build it once at import time and reuse it across
@@ -55,19 +61,63 @@ def load_model(
     return model, processor, device
 
 
-def filter_ocr_results(ocr_results: list, min_confidence: float = 0.55) -> list:
+def filter_ocr_results(
+    ocr_results: list,
+    min_confidence: float = 0.55,
+) -> list:
     """
-    Drop low-confidence OCR detections before they're fed to LayoutLMv3.
-    Garbage tokens (logo fragments, noise) don't just produce bad text —
-    they also occupy a layout position that pollutes the model's spatial
-    attention over real fields. Better to drop them than pass them through.
+    Drop low-confidence OCR detections while rescuing
+    month-like tokens needed for date reconstruction.
 
-    `ocr_results` is EasyOCR's native output: a list of
-    (polygon, text, confidence) tuples — NOT dicts. Filter accordingly.
+    EasyOCR may recognize document month text such as
+    'JAN/JAN' as 'JANIJAN' with slightly lower confidence.
+    Such tokens are still useful because the date reconstruction
+    logic can recognize 'JAN' inside the OCR text.
     """
-    return [r for r in ocr_results if r[2] >= min_confidence]
 
+    month_markers = {
+        "JAN",
+        "FEB",
+        "MAR",
+        "APR",
+        "MAY",
+        "JUN",
+        "JUL",
+        "AUG",
+        "SEP",
+        "OCT",
+        "NOV",
+        "DEC",
+    }
 
+    filtered = []
+
+    for result in ocr_results:
+
+        polygon, text, confidence = result
+
+        normalized = (
+            str(text)
+            .strip()
+            .upper()
+            .replace("/", "")
+            .replace("-", "")
+            .replace(" ", "")
+        )
+
+        # Normal confidence threshold.
+        if confidence >= min_confidence:
+            filtered.append(result)
+            continue
+
+        # Rescue month-like OCR tokens.
+        if any(
+            month in normalized
+            for month in month_markers
+        ):
+            filtered.append(result)
+
+    return filtered
 def _run_ocr(image: Image.Image) -> Tuple[List[str], List[List[int]]]:
     """Run EasyOCR on a PIL image and return words with pixel-space boxes.
 
@@ -225,12 +275,139 @@ def predict(
         model, processor, device, image, words, normalized_boxes
     )
 
-    entities = merge_entities(kept_words, word_labels, word_scores)
-    entities = deduplicate_entities(entities)
+    # ---------------------------------------------------------
+# LayoutLMv3 entities
+# ---------------------------------------------------------
 
-    structured = entities_to_json(entities)
+    layout_entities = merge_entities(
+        kept_words,
+        word_labels,
+        word_scores,
+    )
+
+    layout_entities = deduplicate_entities(
+        layout_entities
+    )
+
+# ---------------------------------------------------------
+# Key-Value entities
+# ---------------------------------------------------------
+
+    key_value_entities = extract_key_values(
+        words,
+        pixel_boxes,
+    )
+
+# ---------------------------------------------------------
+# Date reconstruction
+# ---------------------------------------------------------
+
+    date_candidates = reconstruct_dates(
+        words,
+        pixel_boxes,
+    )
+
+# ---------------------------------------------------------
+# Date field assignment
+# ---------------------------------------------------------
+
+    assigned_dates = assign_date_fields(
+        date_candidates,
+        words,
+        pixel_boxes,
+    )
+
+# Convert reconstructed dates into the same entity format
+# used by the fusion layer.
+
+    date_entities = []
+
+    for date in assigned_dates:
+
+        date_entities.append({
+            "type": date["field"],
+            "text": date["text"],
+            "confidence": round(
+                float(date["confidence"]),
+                4,
+            ),
+            "source": "DateReconstruction",
+        })
+
+# ---------------------------------------------------------
+# Remove unreliable date predictions from the two
+# original systems.
+#
+# The reconstructed dates have explicit OCR geometry
+# and are more reliable than isolated LayoutLM tokens.
+# ---------------------------------------------------------
+
+    DATE_FIELDS = {
+        "DOB",
+        "DATE_OF_BIRTH",
+        "EXPIRY_DATE",
+        "ISSUE_DATE",
+    }
+
+    key_value_entities = [
+        entity
+        for entity in key_value_entities
+        if str(entity.get("label", "")).upper()
+        not in DATE_FIELDS
+    ]
+
+    layout_entities = [
+        entity
+        for entity in layout_entities
+        if str(entity.get("type", "")).upper()
+        not in DATE_FIELDS
+    ]
+
+# ---------------------------------------------------------
+# Fuse LayoutLMv3 and KeyValue
+# ---------------------------------------------------------
+
+    fused_entities = fuse_entities(
+        layout_entities,
+        key_value_entities,
+    )
+   
+
+# ---------------------------------------------------------
+# Add reconstructed dates
+#
+# These are added after fusion so incorrect individual
+# date tokens from LayoutLMv3/KeyValue cannot replace them.
+# ---------------------------------------------------------
+
+    fused_entities.extend(
+        date_entities
+    )
+
+# ---------------------------------------------------------
+# Final structured output
+# ---------------------------------------------------------
+
+    # ---------------------------------------------------------
+# Final validation
+# ---------------------------------------------------------
+
+    validated_entities = validate_entities(
+        fused_entities
+    )
+    normalized_entities = normalize_entities(
+        validated_entities
+    )
+
+    structured = entities_to_json(
+        normalized_entities
+    )
 
     return {
-        "entities": entities,
+        "entities": normalized_entities,
+        "layout_entities": layout_entities,
+        "key_value_entities": key_value_entities,
+        "date_candidates": date_candidates,
+        "assigned_dates": assigned_dates,
         "structured": structured,
     }

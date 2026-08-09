@@ -4,7 +4,7 @@ checkpoint_dir = "checkpoints/layoutlmv3-funsd"
 
 model, processor, device = load_model(checkpoint_dir)
 
-image_path = "datasets/test_image.png"
+image_path = "datasets/canadian_passport.png"
 
 result = predict(
     model,

@@ -1,20 +1,24 @@
 import { AnimatePresence, motion } from "framer-motion";
 import { Check, Loader2 } from "lucide-react";
 import { cn } from "@/lib/utils";
-import type { ProcessingStep } from "@/types";
-
+import type { ProcessingStep, ProcessingStatus } from "@/types";
 interface ProcessingTimelineProps {
   steps: ProcessingStep[];
   currentStepIndex: number;
+  status: ProcessingStatus;
 }
 
-export function ProcessingTimeline({ steps, currentStepIndex }: ProcessingTimelineProps) {
+export function ProcessingTimeline({ steps, currentStepIndex,status, }: ProcessingTimelineProps) {
   return (
     <div className="rounded-xl border border-border bg-surface-raised p-4">
       <ol className="flex flex-col gap-0.5">
         {steps.map((step, index) => {
-          const isComplete = index < currentStepIndex;
-          const isCurrent = index === currentStepIndex;
+          const isComplete =
+            index < currentStepIndex ||
+            (status === "success" && index === currentStepIndex);
+
+          const isCurrent =
+            status === "processing" && index === currentStepIndex;
           const isLast = index === steps.length - 1;
 
           return (

@@ -129,7 +129,11 @@ export function AppPage() {
                 exit={{ opacity: 0, height: 0 }}
                 transition={{ duration: 0.3 }}
               >
-                <ProcessingTimeline steps={steps} currentStepIndex={currentStepIndex} />
+                <ProcessingTimeline 
+                  steps={steps} 
+                  currentStepIndex={currentStepIndex} 
+                  status={status} 
+                />
               </motion.div>
             )}
           </AnimatePresence>

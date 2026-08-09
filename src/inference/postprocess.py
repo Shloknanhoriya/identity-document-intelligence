@@ -8,6 +8,7 @@ confidence scoring, de-duplication, JSON conversion) can be tested on its
 own with hand-written label lists, independent of any real model or image.
 """
 from collections import defaultdict
+import re
 from typing import Dict, List, Tuple
 
 
@@ -123,6 +124,8 @@ def deduplicate_entities(entities: List[Dict[str, object]]) -> List[Dict[str, ob
     order: List[Tuple[str, str]] = []
 
     for entity in entities:
+        if not is_valid_entity(entity):
+            continue
         key = (entity["type"], str(entity["text"]).strip().lower())
         if key not in best_by_key:
             best_by_key[key] = entity
@@ -140,44 +143,90 @@ def deduplicate_entities(entities: List[Dict[str, object]]) -> List[Dict[str, ob
 # isn't implemented yet.
 FIELD_TO_OUTPUT_KEY: Dict[str, str] = {
     "NAME": "name",
-    "DOB": "date_of_birth",
+    "SURNAME": "surname",
+
+    "PASSPORT_NUMBER": "passport_number",
+    "PERSONAL_NUMBER": "passport_number",
     "DOCUMENT_NUMBER": "document_number",
-    "EXPIRY": "expiry",
+
+    "DOB": "date_of_birth",
+
+    "ISSUE_DATE": "issue_date",
+
+    "EXPIRY_DATE": "expiry_date",
+    "EXPIRY": "expiry_date",
+
+    "NATIONALITY": "nationality",
+
+    "GENDER": "gender",
+
+    "BIRTH_PLACE": "birth_place",
+
+    "PLACE_OF_ISSUE": "place_of_issue",
+    "ISSUING_AUTHORITY": "issuing_authority",
+
     "ADDRESS": "address",
 }
+HEADER_WORDS = {
+    "passport",
+    "passeport",
+    "surname",
+    "name",
+    "first",
+    "given",
+    "nationality",
+    "sex",
+    "gender",
+    "birth",
+    "date",
+    "issue",
+    "authority",
+    "type",
+    "document",
+    "holder",
+}
+def is_valid_entity(entity):
+    text = entity["text"].strip()
 
+    if len(text) <= 1:
+        return False
 
-def entities_to_json(entities: List[Dict[str, object]]) -> Dict[str, object]:
+    lower = text.lower()
+
+    # Remove obvious headers
+    for word in HEADER_WORDS:
+        if lower == word:
+            return False
+
+    # Remove labels like "Surname/Nom"
+    if "/" in lower and len(lower) < 30:
+        return False
+
+    return True
+
+def entities_to_json(entities):
     """
-    Convert extracted entities into a structured dictionary.
-
-    The output is generated dynamically from whatever entity types the
-    current model predicts. This keeps the inference pipeline compatible
-    with different datasets and future fine-tuning stages.
-
-    Returns:
-        {
-            "name": [
-                {
-                    "text": "...",
-                    "confidence": 0.98
-                }
-            ],
-            "other_entities": [...]
-        }
+    Keep only the highest-confidence prediction for each field.
     """
 
-    result = defaultdict(list)
+    result = {}
 
     for entity in entities:
+
         field = FIELD_TO_OUTPUT_KEY.get(
             str(entity["type"]),
             str(entity["type"]).lower()
         )
 
-        result[field].append({
-            "text": entity["text"],
-            "confidence": round(float(entity["confidence"]), 4),
-        })
+        confidence = float(entity["confidence"])
 
-    return dict(result)
+        if (
+            field not in result
+            or confidence > result[field]["confidence"]
+        ):
+            result[field] = {
+                "text": entity["text"],
+                "confidence": round(confidence, 4),
+            }
+
+    return result

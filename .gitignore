@@ -49,3 +49,20 @@ outputs/
 # IDE
 .vscode/
 .idea/
+# Local document datasets / templates
+annotations/
+images/
+templates/
+midv_scans/
+midv_templates/
+
+# ML/Data
+datasets/
+checkpoints/
+outputs/
+
+# Model files
+*.pt
+*.pth
+*.ckpt
+*.onnx
